@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import StringIO
 from typing import Dict, List, Optional
+from urllib.parse import urlparse
 from xml.etree import cElementTree as ET
 
 import pandas as pd
@@ -99,7 +100,15 @@ class Biomart:
             # '<html>\n\n<head>\n  <title>Service unavailable</title>\n
             # "\n<MartRegistry>\n"
             if request.ok and request.text.startswith("\n<MartRegistry>\n"):
-                self.host = hosts[i]
+                # Use the host that actually answered. www.ensembl.org now sends a
+                # permanent redirect to an archive host; GET follows it, but a POST
+                # query to www.ensembl.org fails with "Method Not Allowed".
+                final = urlparse(request.url)
+                suffix = "/biomart/martservice"
+                if final.netloc and final.path.endswith(suffix):
+                    self.host = final.netloc + final.path[: -len(suffix)]
+                else:
+                    self.host = hosts[i]
                 self._marts = self._get_mart(request.text)
                 break
             self._logger.warning("host {} is not reachable, try {} ".format(hosts[i], hosts[(i + 1) % len(hosts)]))
