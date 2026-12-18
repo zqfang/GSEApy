@@ -158,7 +158,7 @@ def multiple_testing_correction(ps, alpha=0.05, method="benjamini-hochberg", **k
     mask = ~np.isnan(_p)
     p = _p[mask]
     if method == "bonferroni":
-        q[mask] = p * len(p)
+        q[mask] = np.minimum(p * len(p), 1.0)
         rej[mask] = q[mask] < alpha
     elif method == "benjamini-hochberg":
         _rej, _q = fdrcorrection(p, alpha)
