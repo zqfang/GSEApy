@@ -509,8 +509,8 @@ class Prerank(GSEAbase):
         # check whether contains infinity values
         if np.isinf(rankser).values.sum() > 0:
             self._logger.warning("Input gene rankings contains inf values!")
-            rankser.replace(-np.inf, method="ffill", inplace=True)
-            rankser.replace(np.inf, method="bfill", inplace=True)
+            finite = rankser[np.isfinite(rankser)]
+            rankser = rankser.clip(finite.min(), finite.max())
 
         # check duplicate values and warning
         dups = rankser.duplicated().sum()
