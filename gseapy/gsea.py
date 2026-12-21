@@ -15,6 +15,7 @@ from gseapy.base import GSEAbase
 from gseapy.gse import Metric, fgsea_rs, gsea_rs, prerank2d_rs, prerank_rs
 from gseapy.parser import gsea_cls_parser
 from gseapy.plot import gseaplot
+from gseapy.utils import unique
 
 # from memory_profiler import profile
 
@@ -59,7 +60,10 @@ class GSEA(GSEAbase):
         classes : list or str or dict
             Phenotype labels file path or list of phenotype labels.
             If str, the file path to the phenotype labels file (e.g. .txt, .csv, .tsv).
-            If dict, a dictionary of phenotype labels.
+            If dict, a dictionary of phenotype labels, {sample name: label}.
+            For a list, the label that appears first is the positive class.
+            For a dict, the label of its first entry is positive, whatever the column order is.
+            For a .cls file, the label named first on the second line is positive.
         organism: str, optional
             Organism for Enrichr library names (human, mouse, yeast, fly, fish, worm); does not affect custom gene sets (gmt or dict).
         outdir : str, optional
@@ -301,9 +305,9 @@ class GSEA(GSEAbase):
         """Parse group (classes)"""
         if isinstance(classes, dict):
             # check number of samples
-            s = self._check_classes(Counter(classes.values()))
-            self.pheno_pos = s[0]
-            self.pheno_neg = s[1]
+            self._check_classes(Counter(classes.values()))
+            # same rule as for a list: the class that appears first is positive
+            self.pheno_pos, self.pheno_neg = unique(classes.values())[:2]
             # n_pos = class_values[pos]
             # n_neg = class_values[neg]
             self.groups = classes
