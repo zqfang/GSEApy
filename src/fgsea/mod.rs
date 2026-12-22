@@ -40,25 +40,14 @@ pub use fgsea_multilevel::fgseaMultilevelCpp;
 
 use es_calculation::score_t;
 
-/// Scales a non-negative float metric to i64 integers whose sum stays within
-/// `score_t::getMaxNS()` (`1 << 30`), matching fgsea's `EsRuler::scaleRanks`.
-///
-/// The scale factor is floored (so integer inputs stay integer). Two safety guards
-/// beyond the C++ original handle degenerate inputs that fgsea never feeds in
-/// practice: an all-zero metric returns zeros, and a tiny sum (scale < 1) is clamped
-/// to 1 so individual elements never overflow.
-///
-/// Kept signature-compatible with `crate::stats`'s import.
 pub fn scale_ranks(ranks: &[f64]) -> Vec<i64> {
     let max_ns: i64 = score_t::getMaxNS();
     let cur_ns: f64 = ranks.iter().sum();
     if cur_ns == 0.0 {
         return vec![0i64; ranks.len()];
     }
-    let mut scale = (max_ns as f64 / cur_ns).floor();
-    if scale < 1.0 {
-        scale = 1.0;
-    }
+    let scale = max_ns as f64 / cur_ns;
+    let scale = if scale >= 1.0 { scale.floor() } else { scale };
     ranks.iter().map(|&r| (r * scale) as i64).collect()
 }
 
@@ -121,4 +110,27 @@ pub fn compute_pvalue_multilevel(
     );
 
     (res.cppMPval[0], res.cppIsCpGeHalf[0], res.log2err[0])
+}
+
+#[cfg(test)]
+mod scale_tests {
+    use super::*;
+
+    #[test]
+    fn scale_ranks_zero_and_boundary() {
+        let limit = score_t::getMaxNS();
+        assert_eq!(scale_ranks(&[0.0, 0.0]), [0, 0]);
+        assert_eq!(scale_ranks(&[limit as f64 - 1.0, 1.0]), [limit - 1, 1]);
+    }
+
+    #[test]
+    fn scale_ranks_downscales_large_weights() {
+        let limit = score_t::getMaxNS();
+        for weight in [limit as f64, i32::MAX as f64 + 1.0] {
+            let scaled = scale_ranks(&[weight, weight / 2.0]);
+            assert_eq!(scaled, [2 * limit / 3, limit / 3]);
+            assert!(scaled.iter().sum::<i64>() <= limit);
+            assert!(scaled.iter().all(|&x| i32::try_from(x).is_ok()));
+        }
+    }
 }
