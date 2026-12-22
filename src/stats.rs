@@ -490,37 +490,31 @@ impl GSEAResult {
             }
         }
     }
-    /// Compute FWER p-vals
-    /// line 788: https://github.com/GSEA-MSigDB/GSEA_R/blob/master/R/GSEA.R
     fn fwer_pval(&self) -> Vec<f64> {
-        // suppose a matrix of nesnull with shape [ n_genesets, n_perm ]
-        // max_nes_pos = colMax(nesull) for nes >= 0;
-        // min_nes_neg = colMin(nesnull) for nes < 0;
-        let mut max_nes_pos = vec![0.0; self.nperm];
-        let mut min_nes_neg = vec![0.0; self.nperm];
-        self.nesnull_concat.iter().enumerate().for_each(|(i, &e)| {
+        let mut max_nes_pos = vec![f64::NEG_INFINITY; self.nperm];
+        let mut min_nes_neg = vec![f64::INFINITY; self.nperm];
+        for (i, &e) in self.nesnull_concat.iter().enumerate() {
             let idx = i % self.nperm;
             if e >= 0.0 {
                 max_nes_pos[idx] = e.max(max_nes_pos[idx]);
             } else {
                 min_nes_neg[idx] = e.min(min_nes_neg[idx]);
             }
-        });
+        }
+        max_nes_pos.retain(|&x| x >= 0.0);
+        min_nes_neg.retain(|&x| x < 0.0);
 
-        let fwerp: Vec<f64> = self
-            .nes_concat
+        self.nes_concat
             .par_iter()
-            .map(|e| {
-                if e < &0.0 {
-                    (min_nes_neg.iter().filter(|&x| x < e).count() as f64)
-                        / (min_nes_neg.iter().filter(|&x| x < &0.0).count() as f64)
-                } else {
-                    (max_nes_pos.iter().filter(|&x| x >= e).count() as f64)
-                        / (max_nes_pos.len() as f64)
+            .map(|&e| {
+                let tail = if e < 0.0 { &min_nes_neg } else { &max_nes_pos };
+                if tail.is_empty() {
+                    return 1.0;
                 }
+                let count = tail.iter().filter(|x| x.abs() >= e.abs()).count();
+                count as f64 / tail.len() as f64
             })
-            .collect();
-        fwerp
+            .collect()
     }
 }
 
@@ -1221,6 +1215,42 @@ mod tests {
     // use fastrand;
     use crate::stats::GSEAResult;
     use crate::utils::FileReader;
+
+    #[test]
+    fn single_set_fwer_matches_nominal_for_both_signs() {
+        for sign in [1.0, -1.0] {
+            let mut summary = GSEASummary {
+                es: sign * 0.5,
+                esnull: vec![sign * 0.25, sign * 0.5, sign * 0.75, -sign],
+                ..Default::default()
+            };
+            summary.pval();
+            let mut result = GSEAResult::new(1.0, 100, 1, summary.esnull.len(), 42);
+            result.nesnull_concat = summary.normalize();
+            result.nes_concat = vec![summary.nes];
+            assert_eq!(summary.pval, 2.0 / 3.0);
+            assert_eq!(result.fwer_pval(), [summary.pval]);
+        }
+    }
+
+    #[test]
+    fn fwer_counts_each_eligible_permutation_once() {
+        let mut result = GSEAResult::new(1.0, 100, 1, 4, 42);
+        result.nes_concat = vec![1.0, -1.0];
+        result.nesnull_concat = vec![0.0, 0.5, -0.5, -1.0, -0.5, 1.0, -1.5, -0.5];
+        assert_eq!(result.fwer_pval(), [0.5, 2.0 / 3.0]);
+    }
+
+    #[test]
+    fn fwer_defaults_to_one_for_an_empty_tail() {
+        let mut result = GSEAResult::new(1.0, 100, 1, 2, 42);
+        result.nes_concat = vec![1.0, -1.0];
+        result.nesnull_concat = vec![0.0, 0.5, 0.0, 0.5];
+        assert_eq!(result.fwer_pval(), [0.0, 1.0]);
+        result.nesnull_concat = vec![-0.5; 4];
+        assert_eq!(result.fwer_pval(), [1.0, 0.0]);
+    }
+
     #[test]
     fn test_prerank() {
         let cwd = std::env::current_dir().unwrap(); // prjoject root, directory to Cargo.toml
