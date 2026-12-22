@@ -729,17 +729,7 @@ impl GSEAResult {
                     // see code
                     // https://github.com/broadinstitute/ssGSEA2.0/blob/f682082f62ae34185421545f25041bae2c78c89b/src/ssGSEA2.0.R#L396
                     match correl_type {
-                        CorrelType::SymRank => {
-                            let idx = (tmp.1.len() + 2 - 1) / 2; // ceiling div by 2
-                            let mid = tmp.1.get(idx).unwrap().to_owned();
-                            tmp.1.iter_mut().for_each(|x| {
-                                if *x > mid {
-                                    *x
-                                } else {
-                                    (*x) + (*x) - mid
-                                };
-                            })
-                        }
+                        CorrelType::SymRank => symmetric_rank(&mut tmp.1),
 
                         CorrelType::ZScore => {
                             let (m, sd) = tmp.1.as_slice().stat(0);
@@ -834,17 +824,7 @@ impl GSEAResult {
                 if self.weight > 0.0 {
                     // https://github.com/broadinstitute/ssGSEA2.0/blob/f682082f62ae34185421545f25041bae2c78c89b/src/ssGSEA2.0.R#L396
                     match correl_type {
-                        CorrelType::SymRank => {
-                            let idx = (tmp.1.len() + 2 - 1) / 2;
-                            let mid = tmp.1.get(idx).unwrap().to_owned();
-                            tmp.1.iter_mut().for_each(|x| {
-                                if *x > mid {
-                                    *x
-                                } else {
-                                    (*x) + (*x) - mid
-                                };
-                            })
-                        }
+                        CorrelType::SymRank => symmetric_rank(&mut tmp.1),
 
                         CorrelType::ZScore => {
                             let (m, sd) = tmp.1.as_slice().stat(0);
@@ -1214,6 +1194,21 @@ impl GSEAResult {
         self.rankings.push(metric.to_owned());
     }
 }
+
+/// "symm.rank" of ssGSEA2.0 for values sorted in descending order: values up to the
+/// median `m` become `2x - m`, so low ranks get absolute weights similar to high ranks.
+fn symmetric_rank(values: &mut [f64]) {
+    if values.is_empty() {
+        return;
+    }
+    let mid = values[(values.len() - 1) / 2]; // R: values[ceiling(n / 2)], 1-based
+    values.iter_mut().for_each(|x| {
+        if *x <= mid {
+            *x = *x + *x - mid;
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1221,6 +1216,20 @@ mod tests {
     // use fastrand;
     use crate::stats::GSEAResult;
     use crate::utils::FileReader;
+
+    #[test]
+    fn test_symmetric_rank() {
+        let mut even = vec![4.0, 3.0, 2.0, 1.0];
+        symmetric_rank(&mut even);
+        assert_eq!(even, vec![4.0, 3.0, 1.0, -1.0]);
+        let mut odd = vec![5.0, 4.0, 3.0, 2.0, 1.0];
+        symmetric_rank(&mut odd);
+        assert_eq!(odd, vec![5.0, 4.0, 3.0, 1.0, -1.0]);
+        let mut single = vec![2.0];
+        symmetric_rank(&mut single);
+        assert_eq!(single, vec![2.0]);
+    }
+
     #[test]
     fn test_prerank() {
         let cwd = std::env::current_dir().unwrap(); // prjoject root, directory to Cargo.toml
