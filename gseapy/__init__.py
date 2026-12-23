@@ -52,7 +52,10 @@ def gsea(
                This may lead to slight differences in FDR values compared to running GSEA separately for each gene set.
                See github issue for more details: https://github.com/zqfang/GSEApy/issues/323
 
-    :param cls: A list or a .cls file format required for GSEA.
+    :param cls: A list or a .cls file format required for GSEA, or a dict {sample name: class}.
+                For a list, the class that appears first is the positive class.
+                For a dict, the class of its first entry is positive, whatever the column order is.
+                For a .cls file, the class named first on the second line is positive.
 
     :param str organism: Organism for Enrichr library names (human, mouse, yeast, fly, fish, worm); does not affect custom gene sets (gmt or dict).
 

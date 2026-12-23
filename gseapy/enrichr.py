@@ -700,6 +700,9 @@ class Enrichr(EnrichrAPI):
             self._logger.info("  Genes in GMT file are all in upper case, convert query to upper case.")
 
         bg = self.parse_background(gmt)
+        if isinstance(bg, set) and self._isezid:
+            # the query and the gene sets are int at this point
+            bg = {int(g) if self._is_entrez_id(g) else g for g in bg}
         if isinstance(bg, set) and not self._gene_isupper and _gene_toupper:
             bg = {str(s).upper() for s in bg}
 
