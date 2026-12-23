@@ -331,7 +331,7 @@ class GSEAbase(object):
         """
         ## if gene names contain NA, drop them
         if exprs.iloc[:, 0].isnull().any():
-            exprs.dropna(subset=[exprs.columns[0]])
+            exprs = exprs.dropna(subset=[exprs.columns[0]])
         ## then fill na for numeric columns
         if exprs.isnull().any().sum() > 0:
             self._logger.warning("Input data contains NA, filled NA with 0")
