@@ -151,8 +151,8 @@ class Heatmap(object):
     def draw(self):
         df = self.data
         ax = self.get_ax()
-        vmin = np.percentile(df, 2)
-        vmax = np.percentile(df, 98)
+        vmin = np.nanpercentile(df, 2)
+        vmax = np.nanpercentile(df, 98)
         if self._zscore is None:
             norm = Normalize(vmin=vmin, vmax=vmax)
             cbar_locator = MaxNLocator(nbins=5, integer=True)
@@ -856,8 +856,8 @@ class DotPlot(object):
         # we scale Hits_ratio by (scale * markersize)^2 to get the area
         df = self.data.assign(area=self.data["Hits_ratio"] * (self.scale * plt.rcParams["lines.markersize"]) ** 2)
         colmap = df[self.colname].astype(float)
-        vmin = np.percentile(colmap, 2)
-        vmax = np.percentile(colmap, 98)
+        vmin = np.nanpercentile(colmap, 2)
+        vmax = np.nanpercentile(colmap, 98)
         # vmin = np.percentile(df.colmap.min(), 2)
         # vmax = np.percentile(df.colmap.max(), 98)
         ax = self.get_ax()
