@@ -165,6 +165,7 @@ class SingleSampleGSEA(GSEAbase):
             self.correl_type,
             self._threads,
             self.seed,
+            bool(self.ascending),
         )
         self.to_df(gsum.summaries, gmt, df, gsum.indices)
         return
