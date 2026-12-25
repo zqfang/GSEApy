@@ -7,7 +7,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
-from pandas.api.types import is_object_dtype, is_string_dtype
+from pandas.api.types import is_integer_dtype, is_object_dtype, is_string_dtype
 
 from gseapy.enrichr import EnrichrAPI
 from gseapy.plot import GSEAPlot, TracePlot, gseaplot, heatmap
@@ -318,6 +318,14 @@ class GSEAbase(object):
 
         else:
             raise Exception("Error parsing expression values!")
+        # gene ids are matched as strings, so convert integer ids, e.g. Entrez IDs, in the first column
+        # that column may hold counts if an expression table has a non-default index
+        ids = rank_metric.iloc[:, 0]
+        has_id_column = rank_metric.shape[1] > 1 and (
+            self.module == "prerank" or isinstance(rank_metric.index, pd.RangeIndex)
+        )
+        if has_id_column and is_integer_dtype(ids.dtype):
+            rank_metric[rank_metric.columns[0]] = ids.astype(str).where(ids.notna())
         # select numbers
         # rank_metric = rank_metric.select_dtypes(include=[np.number])
         return rank_metric
@@ -479,7 +487,8 @@ class GSEAbase(object):
 
         # filter gene sets
         for subset in subsets:
-            subset_list = set(genesets_dict.get(subset))  # remove duplicates
+            # remove duplicates, gene ids are matched as strings
+            subset_list = {str(g) if isinstance(g, (int, np.integer)) else g for g in genesets_dict.get(subset)}
             # drop genes not found in the gene list
             if (not self._gene_isupper) and all(ups):
                 gene_overlap = [g for g in subset_list if g in gene_dict_upper]
@@ -507,7 +516,7 @@ class GSEAbase(object):
                 + "Hint 3: Gene symbols curated in Enrichr web services are all upcases.\n"
             )
             self._logger.error(msg)
-            dict_head = "{ %s: [%s]}" % (subsets[0], ", ".join(entry1st))
+            dict_head = "{ %s: [%s]}" % (subsets[0], ", ".join([str(g) for g in entry1st]))
             self._logger.error("The first entry of your gene_sets (gmt) look like this : %s" % dict_head)
             self._logger.error(
                 "The first 5 genes look like this : [ %s ]" % (", ".join([str(g) for g in list(gene_list)[:5]]))
