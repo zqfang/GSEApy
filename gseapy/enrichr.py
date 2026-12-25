@@ -470,7 +470,7 @@ class Enrichr(EnrichrAPI):
 
     def parse_genelists(self) -> str:
         """Parse gene list with single-pass processing."""
-        if isinstance(self.gene_list, list):
+        if isinstance(self.gene_list, (list, tuple)):
             genes = self.gene_list
         elif isinstance(self.gene_list, pd.DataFrame):
             # input type is bed file
@@ -480,9 +480,9 @@ class Enrichr(EnrichrAPI):
             elif self.gene_list.shape[1] == 2:
                 genes = self.gene_list.apply(lambda x: ",".join([str(i) for i in x]), axis=1).to_list()
             else:
-                genes = self.gene_list.squeeze().to_list()
+                genes = self.gene_list.iloc[:, 0].to_list()
         elif isinstance(self.gene_list, pd.Series):
-            genes = self.gene_list.squeeze().to_list()
+            genes = self.gene_list.to_list()
         else:
             # get gene lists or bed file, or gene list with weighted values.
             genes = []
@@ -497,7 +497,8 @@ class Enrichr(EnrichrAPI):
         cleaned_genes = []
         all_entrez = True
         for g in genes:
-            cleaned = g.strip()
+            # Entrez IDs may be given as integers
+            cleaned = str(g) if isinstance(g, (int, np.integer)) else g.strip()
             cleaned_genes.append(cleaned)
             if all_entrez and not self._is_entrez_id(cleaned):
                 all_entrez = False
