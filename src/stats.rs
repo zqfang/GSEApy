@@ -533,11 +533,12 @@ impl GSEAResult {
         gene_exp: &[Vec<f64>],
         gmt: &BTreeMap<&str, &[String]>,
         method: Metric,
+        ascending: bool,
     ) {
         let mut es = EnrichmentScore::new(genes, self.nperm, self.seed, false, false);
         // let end = Instant::now();
         let mut sorted_metric: Vec<(Vec<usize>, Vec<f64>)> =
-            es.phenotype_permutation(gene_exp, group, method, false);
+            es.phenotype_permutation(gene_exp, group, method, ascending);
         // save indices and rankings
         self.rankings.push(sorted_metric[0].1.to_owned());
         self.indices.push(sorted_metric[0].0.to_owned());
@@ -646,6 +647,7 @@ impl GSEAResult {
         genes: &[String],
         metric: &[Vec<f64>], // 2d vector [m_gene, n_sample];
         gmt: &BTreeMap<&str, &[String]>,
+        ascending: Option<bool>,
     ) {
         // Calculate number of samples
         let n_samples = metric[0].len();
@@ -667,8 +669,11 @@ impl GSEAResult {
                     sample_metric.push(row[sample_idx]);
                 }
                 
-                // Sort and weight the metrics
-                let (indices, sorted_metric) = sample_metric.as_slice().argsort(false);
+                // Sort (unless ascending is None) and weight the metrics
+                let (indices, sorted_metric) = match ascending {
+                    Some(asc) => sample_metric.as_slice().argsort(asc),
+                    None => ((0..sample_metric.len()).collect(), sample_metric),
+                };
                 
                 // Create ordered gene list (reuse allocation)
                 let sample_genes: Vec<String> = indices.iter()
@@ -706,6 +711,7 @@ impl GSEAResult {
         gene_exp: &[Vec<f64>], // 2d vector [m_gene, n_sample];
         gmt: &BTreeMap<&str, &[String]>,
         correl_type: CorrelType,
+        ascending: bool,
     ) {
         // transpose [m_gene, n_sample] --> [n_sample, m_gene]
         let mut gene_metric: Vec<Vec<f64>> = vec![vec![]; gene_exp[0].len()];
@@ -723,13 +729,13 @@ impl GSEAResult {
                 // in ssGSEA we rank genes by their expression level rather than by a measure of correlation
                 // between expression profile and phenotype.
                 // transform the normalized expression data for a single sample into ranked (in decreasing order) expression values
-                let mut tmp = rank.as_slice().argsort(false);
+                let mut tmp = rank.as_slice().argsort(ascending);
                 // line 338
                 if self.weight > 0.0 {
                     // see code
                     // https://github.com/broadinstitute/ssGSEA2.0/blob/f682082f62ae34185421545f25041bae2c78c89b/src/ssGSEA2.0.R#L396
                     match correl_type {
-                        CorrelType::SymRank => symmetric_rank(&mut tmp.1),
+                        CorrelType::SymRank => symmetric_rank_ordered(&mut tmp.1, ascending),
 
                         CorrelType::ZScore => {
                             let (m, sd) = tmp.1.as_slice().stat(0);
@@ -807,6 +813,7 @@ impl GSEAResult {
         gene_exp: &[Vec<f64>], // 2d vector [m_gene, n_sample];
         gmt: &BTreeMap<&str, &[String]>,
         correl_type: CorrelType,
+        ascending: bool,
     ) {
         // transpose [m_gene, n_sample] --> [n_sample, m_gene]
         let mut gene_metric: Vec<Vec<f64>> = vec![vec![]; gene_exp[0].len()];
@@ -820,11 +827,11 @@ impl GSEAResult {
         let weighted_sorted_metric: Vec<(Vec<usize>, Vec<f64>)> = gene_metric
             .into_par_iter()
             .map(|rank| {
-                let mut tmp = rank.as_slice().argsort(false);
+                let mut tmp = rank.as_slice().argsort(ascending);
                 if self.weight > 0.0 {
                     // https://github.com/broadinstitute/ssGSEA2.0/blob/f682082f62ae34185421545f25041bae2c78c89b/src/ssGSEA2.0.R#L396
                     match correl_type {
-                        CorrelType::SymRank => symmetric_rank(&mut tmp.1),
+                        CorrelType::SymRank => symmetric_rank_ordered(&mut tmp.1, ascending),
 
                         CorrelType::ZScore => {
                             let (m, sd) = tmp.1.as_slice().stat(0);
@@ -1198,10 +1205,19 @@ impl GSEAResult {
 /// "symm.rank" of ssGSEA2.0 for values sorted in descending order: values up to the
 /// median `m` become `2x - m`, so low ranks get absolute weights similar to high ranks.
 fn symmetric_rank(values: &mut [f64]) {
+    symmetric_rank_ordered(values, false);
+}
+
+fn symmetric_rank_ordered(values: &mut [f64], ascending: bool) {
     if values.is_empty() {
         return;
     }
-    let mid = values[(values.len() - 1) / 2]; // R: values[ceiling(n / 2)], 1-based
+    let mid_idx = if ascending {
+        values.len() / 2
+    } else {
+        (values.len() - 1) / 2
+    };
+    let mid = values[mid_idx]; // R: ceiling(n / 2)-th largest value (1-based)
     values.iter_mut().for_each(|x| {
         if *x <= mid {
             *x = *x + *x - mid;
@@ -1324,7 +1340,7 @@ mod tests {
         });
 
         let mut gsea = GSEAResult::new(weight, 1000, 3, 10, 123);
-        gsea.gsea(&gene, &gboo, &gene_exp, &gmt2, Metric::Signal2Noise);
+        gsea.gsea(&gene, &gboo, &gene_exp, &gmt2, Metric::Signal2Noise, false);
 
         let end = Instant::now();
         println!("Overall run time: {:.2?}", end.duration_since(start));
@@ -1375,9 +1391,9 @@ mod tests {
         let nperm = 10;
         let mut gsea = GSEAResult::new(weight, 500, 3, nperm, 123);
         if nperm > 0 {
-            gsea.ss_gsea_permuate(&gene, &gene_exp, &gmt2, CorrelType::Rank);
+            gsea.ss_gsea_permuate(&gene, &gene_exp, &gmt2, CorrelType::Rank, false);
         } else {
-            gsea.ss_gsea(&gene, &gene_exp, &gmt2, CorrelType::Rank);
+            gsea.ss_gsea(&gene, &gene_exp, &gmt2, CorrelType::Rank, false);
         }
 
         gsea.summaries.iter().for_each(|g| {
@@ -1399,7 +1415,7 @@ mod tests {
             );
         });
         println!("\n\n\nThis version prerank version 2");
-        gsea.prerank2(&gene, &gene_exp, &gmt2);
+        gsea.prerank2(&gene, &gene_exp, &gmt2, Some(false));
         gsea.summaries.iter().for_each(|g| {
             println!(
                 "term: {:?}, es: {:.7?}, nes: {:.7?}, pval: {:.2e}, fdr: {:.2e}",
