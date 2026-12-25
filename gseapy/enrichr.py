@@ -385,10 +385,11 @@ class Enrichr(EnrichrAPI):
 
     def set_organism(self) -> None:
         """Initialize EnrichrAPI base with the selected organism, setting base_url."""
-        if self.organism not in self.db_map:
+        organism = self.organism.lower().strip()
+        if organism not in self.db_map:
             valid_opts = ", ".join(sorted(set(self.db_map.keys())))
             raise ValueError(f"Invalid organism '{self.organism}'. Valid options are: {valid_opts}")
-        instance = self.db_map[self.organism]
+        instance = self.db_map[organism]
         # Set the dynamic base URL
         self.base_url = f"https://maayanlab.cloud/{instance}"
 
