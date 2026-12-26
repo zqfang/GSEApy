@@ -1,4 +1,3 @@
-import errno
 import logging
 import os
 import re
@@ -42,12 +41,7 @@ def unique(seq):
 
 def mkdirs(outdir):
     """create new directory"""
-    try:
-        os.makedirs(outdir)
-    except OSError as exc:
-        if exc.errno != errno.EEXIST:
-            raise exc
-        pass
+    os.makedirs(outdir, exist_ok=True)
 
 
 def log_init(name, log_level=logging.INFO, filename=None):
