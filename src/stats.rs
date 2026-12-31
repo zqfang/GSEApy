@@ -1244,6 +1244,9 @@ mod tests {
         assert_eq!(result.fwer_pval(), [0.0, 1.0]);
         result.nesnull_concat = vec![-0.5; 4];
         assert_eq!(result.fwer_pval(), [1.0, 0.0]);
+    }
+
+    #[test]
     fn test_symmetric_rank() {
         let mut even = vec![4.0, 3.0, 2.0, 1.0];
         symmetric_rank(&mut even);
