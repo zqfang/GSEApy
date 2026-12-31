@@ -180,7 +180,7 @@ def get_library(
             "%04d gene_sets have been filtered out when max_size=%s and min_size=%s" % (filsets_num, max_size, min_size)
         )
 
-    if filsets_num == len(genesets_dict):
+    if len(genesets_dict) == 0:
         raise Exception(
             "No gene sets passed throught filtering condition!!!, try new paramters again!\n"
             + "Note: Gene names for gseapy is case sensitive."
