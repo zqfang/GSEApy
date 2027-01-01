@@ -405,6 +405,7 @@ class GSEA(GSEAbase):
                 self.permutation_num,
                 self._threads,
                 self.seed,
+                bool(self.ascending),
             )
 
         if self._outdir is not None:
@@ -603,20 +604,30 @@ class Prerank(GSEAbase):
             )
         else:
             if isinstance(dat2, pd.DataFrame):
-                _prerank = prerank2d_rs
+                gsum = prerank2d_rs(
+                    gene_names,  # gene list
+                    dat2.values.tolist(),  # ranking values
+                    gmt,  # must be a dict object
+                    self.weight,
+                    self.min_size,
+                    self.max_size,
+                    self.permutation_num,
+                    self._threads,
+                    self.seed,
+                    self.ascending,
+                )
             else:
-                _prerank = prerank_rs
-            gsum = _prerank(
-                gene_names,  # gene list
-                dat2.values.tolist(),  # ranking values
-                gmt,  # must be a dict object
-                self.weight,
-                self.min_size,
-                self.max_size,
-                self.permutation_num,
-                self._threads,
-                self.seed,
-            )
+                gsum = prerank_rs(
+                    gene_names,  # gene list
+                    dat2.values.tolist(),  # ranking values
+                    gmt,  # must be a dict object
+                    self.weight,
+                    self.min_size,
+                    self.max_size,
+                    self.permutation_num,
+                    self._threads,
+                    self.seed,
+                )
         self.to_df(
             gsea_summary=gsum.summaries,
             gmt=gmt,
